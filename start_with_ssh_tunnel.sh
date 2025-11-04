@@ -1,0 +1,37 @@
+#!/bin/bash
+# 使用 SSH 隧道绕过 Docker 端口限制
+
+echo "=========================================="
+echo "使用 SSH 隧道方案"
+echo "=========================================="
+echo ""
+echo "⚠️  跳板机是 Docker 容器，无法直接开放端口"
+echo "💡 使用 SSH 反向隧道将跳板机端口映射到本地"
+echo ""
+
+# 配置
+SSH_KEY="./leo_tmp_2258.txt"
+JUMPHOST="202.112.113.78"
+JUMPHOST_PORT="2258"
+
+echo "步骤："
+echo ""
+echo "1. 在跳板机上启动 B_reverse.py (已经在运行)"
+echo ""
+echo "2. 在本地新开一个终端，建立 SSH 反向隧道："
+echo ""
+echo "   ssh -i $SSH_KEY -p $JUMPHOST_PORT \\"
+echo "       -L 5555:localhost:5555 \\"
+echo "       -L 5556:localhost:5556 \\"
+echo "       -L 5557:localhost:5557 \\"
+echo "       -L 5558:localhost:5558 \\"
+echo "       -N root@$JUMPHOST"
+echo ""
+echo "   (保持这个终端打开，不要关闭)"
+echo ""
+echo "3. 修改 A 和 C 的配置，连接到 localhost 而不是跳板机"
+echo ""
+echo "=========================================="
+echo ""
+echo "现在我将自动修改配置文件..."
+echo ""

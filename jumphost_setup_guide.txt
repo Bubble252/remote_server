@@ -1,0 +1,62 @@
+#!/bin/bash
+# 在跳板机上安装 pyzmq 并启动 B_reverse.py
+
+cat << 'EOF'
+========================================
+跳板机启动指南
+========================================
+
+✅ 文件已上传到跳板机 /root/zmq_middleware
+
+现在需要：
+
+1. SSH 登录到跳板机:
+   ssh -i ./leo_tmp_2258.txt -p 2258 root@202.112.113.78
+
+2. 进入目录:
+   cd /root/zmq_middleware
+
+3. 安装 pyzmq (选择其中一种方法):
+   
+   方法 1 - 使用 conda (如果有):
+   conda install -c conda-forge pyzmq
+   
+   方法 2 - 使用 Python pip:
+   python3 -m pip install pyzmq
+   
+   方法 3 - 使用系统包管理器:
+   apt-get update && apt-get install -y python3-zmq
+   
+   方法 4 - 离线安装 (如果网络不好):
+   # 在本地下载 whl 文件后上传
+
+4. 启动 B_reverse.py:
+   
+   前台运行 (测试用):
+   python3 B_reverse.py
+   
+   或后台运行 (推荐):
+   screen -S zmq_b
+   python3 B_reverse.py
+   # 按 Ctrl+A 然后 D 离开 screen
+   # 重新连接: screen -r zmq_b
+
+5. 确认服务启动成功后，在本地:
+   
+   a) 停止当前运行的 A 和 C (按 Ctrl+C)
+   
+   b) 重新启动 C:
+      conda activate lerobot_recieve
+      python C_real_video_reverse.py
+   
+   c) 重新启动 A:
+      conda activate lerobot_recieve
+      python A_real_video.py
+
+========================================
+⚠️  本地配置已更新:
+- A_real_video.py: SERVER_B_HOST = "202.112.113.78"
+- C_real_video_reverse.py: SERVER_B_HOST = "202.112.113.78"
+========================================
+
+EOF
