@@ -73,6 +73,8 @@ def thread_send_video():
     
     # 主动连接到 B（PUSH socket - 推送视频）
     socket = context.socket(zmq.PUSH)
+    socket.setsockopt(zmq.SNDHWM, 1)  # 发送缓冲区只保留1帧，减少延迟
+    socket.setsockopt(zmq.LINGER, 0)   # 关闭时不等待
     socket.connect(f"tcp://{SERVER_B_HOST}:{SERVER_B_PORT_VIDEO}")
     
     print(f"[视频线程] 已连接到 B: {SERVER_B_HOST}:{SERVER_B_PORT_VIDEO}")
@@ -139,17 +141,22 @@ def thread_send_video():
                 print("[视频] 编码失败")
                 continue
             
-            # 准备数据包
+            # 准备数据包（格式要匹配 A 的解码逻辑）
+            capture_time = time.time()  # 记录采集时间用于延迟测量
             frame_data = {
-                "frame": encoded_frame.tobytes(),
-                "timestamp": time.time(),
+                "image": encoded_frame.tobytes(),  # A 期待 "image" 字段
+                "encoding": "jpeg",  # A 期待 "encoding" 字段
+                "resolution": f"{VIDEO_WIDTH}x{VIDEO_HEIGHT}",
+                "timestamp": capture_time,  # 帧采集时间戳
                 "frame_count": frame_count,
                 "width": VIDEO_WIDTH,
                 "height": VIDEO_HEIGHT
             }
             
             # 发送视频帧
+            send_start = time.time()
             socket.send(TorchSerializer.to_bytes(frame_data))
+            send_time = (time.time() - send_start) * 1000  # 发送耗时(ms)
             
             frame_count += 1
             
@@ -157,7 +164,8 @@ def thread_send_video():
             if frame_count % 30 == 0:
                 elapsed = time.time() - start_time
                 fps = 30 / elapsed
-                print(f"[视频] 正在发送帧 {frame_count}, FPS: {fps:.1f}, 大小: {len(encoded_frame)} bytes")
+                print(f"[视频] 发送帧 {frame_count}, FPS: {fps:.1f}, "
+                      f"帧大小: {len(encoded_frame)} bytes, 发送耗时: {send_time:.2f}ms")
                 start_time = time.time()
             
             # 控制帧率

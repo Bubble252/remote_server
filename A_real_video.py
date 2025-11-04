@@ -75,6 +75,8 @@ def thread_receive_video():
     """
     context = zmq.Context()
     socket = context.socket(zmq.SUB)
+    socket.setsockopt(zmq.RCVHWM, 1)  # 接收缓冲区只保留1帧
+    socket.setsockopt(zmq.CONFLATE, 1)  # 只保留最新消息，丢弃旧帧
     socket.connect(f"tcp://{SERVER_B_HOST}:{SERVER_B_PORT_VIDEO}")
     socket.setsockopt_string(zmq.SUBSCRIBE, "")  # 订阅所有消息
     
@@ -85,6 +87,11 @@ def thread_receive_video():
     fps_counter = 0
     current_fps = 0
     
+    # 延迟统计
+    latencies = []
+    max_latency = 0
+    min_latency = float('inf')
+    
     # 创建窗口（如果启用显示）
     if ENABLE_VIDEO_DISPLAY:
         cv2.namedWindow('Remote Video Stream', cv2.WINDOW_NORMAL)
@@ -93,8 +100,19 @@ def thread_receive_video():
     try:
         while True:
             # 接收视频帧
+            recv_time = time.time()
             video_data = socket.recv()
             frame_dict = TorchSerializer.from_bytes(video_data)
+            
+            # 计算端到端延迟
+            if 'timestamp' in frame_dict:
+                latency = (recv_time - frame_dict['timestamp']) * 1000  # 转换为毫秒
+                latencies.append(latency)
+                max_latency = max(max_latency, latency)
+                min_latency = min(min_latency, latency)
+                # 只保留最近100个延迟数据
+                if len(latencies) > 100:
+                    latencies.pop(0)
             
             frame_count += 1
             fps_counter += 1
@@ -115,11 +133,24 @@ def thread_receive_video():
                     frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
                     
                     if frame is not None:
-                        # 在图像上叠加 FPS 信息
+                        # 计算延迟统计
+                        avg_latency = sum(latencies) / len(latencies) if latencies else 0
+                        
+                        # 在图像上叠加信息
                         cv2.putText(frame, f"FPS: {current_fps}", (10, frame.shape[0] - 20),
                                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
                         cv2.putText(frame, f"Frames: {frame_count}", (10, frame.shape[0] - 50),
                                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
+                        
+                        # 延迟信息（右上角）
+                        if latencies:
+                            cv2.putText(frame, f"Latency: {latencies[-1]:.1f}ms", (frame.shape[1] - 250, 25),
+                                       cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
+                            cv2.putText(frame, f"Avg: {avg_latency:.1f}ms", (frame.shape[1] - 250, 50),
+                                       cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 0), 1)
+                            cv2.putText(frame, f"Min/Max: {min_latency:.0f}/{max_latency:.0f}ms", 
+                                       (frame.shape[1] - 250, 75),
+                                       cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 0), 1)
                         
                         # 显示视频
                         if ENABLE_VIDEO_DISPLAY:
@@ -134,7 +165,8 @@ def thread_receive_video():
                             print(f"[线程2 B→A] 收到视频帧 #{frame_count}, "
                                   f"大小: {len(encoded_data)/1024:.1f} KB, "
                                   f"分辨率: {frame_dict.get('resolution', 'N/A')}, "
-                                  f"FPS: {current_fps}")
+                                  f"FPS: {current_fps}, "
+                                  f"延迟: {latencies[-1]:.1f}ms (平均: {avg_latency:.1f}ms)")
                     else:
                         print(f"[线程2-视频] ⚠️ 解码帧 #{frame_count} 失败")
             else:
